@@ -52,7 +52,15 @@ def load_zone_registry():
 
 
 def decrypt_secrets():
-    proc = subprocess.run(["sops", "-d", SECRETS_FILE], capture_output=True, text=True)
+    try:
+        proc = subprocess.run(
+            ["sops", "-d", SECRETS_FILE], capture_output=True, text=True
+        )
+    except FileNotFoundError:
+        raise RuntimeError(
+            f"could not decrypt {SECRETS_FILE}: sops is not installed. "
+            "Install sops and set SOPS_AGE_KEY, or use OXYD_DRY_RUN=true."
+        )
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()
         hint = f" ({detail[-1]})" if detail else ""
@@ -123,28 +131,57 @@ def pres_content(rtype, value):
     return value.lower()
 
 
-def build_redirect_cname(destination, status_code="301"):
-    """Build a redirect.center CNAME value from a destination URL."""
+def _b32(value):
     import base64 as b64
 
+    return b64.b32encode(value.encode()).decode().rstrip("=").lower()
+
+
+_DNS_LABEL = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)")
+
+
+def _is_plain_path(path):
+    return all(_DNS_LABEL.fullmatch(part) for part in path.split("/"))
+
+
+def build_redirect_cname(destination, status_code="301"):
+    """Build a redirect.center CNAME value from a destination URL."""
+    status_code = str(status_code)
     parsed = urlparse(destination)
     host = parsed.hostname or ""
+    if not host:
+        raise ValueError("destination has no hostname")
+    if len(host) > 253 or not all(
+        _DNS_LABEL.fullmatch(part) for part in host.split(".")
+    ):
+        raise ValueError("destination hostname is not a valid DNS name")
     port = parsed.port
     path = parsed.path or "/"
     scheme = parsed.scheme or "https"
-    query = urllib.parse.parse_qs(parsed.query)
+    query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
 
     parts = [host]
-    if path and path != "/":
-        for segment in path.strip("/").split("/"):
-            if segment:
-                parts.append("opts-slash")
-                parts.append(segment)
-        parts.append("opts-slash")
+    if path != "/":
+        raw_path = path.lstrip("/")
+        if _is_plain_path(raw_path):
+            for segment in raw_path.split("/"):
+                parts.extend(("opts-slash", segment))
+            parts.append("opts-slash")
+        else:
+            label = f"opts-path-{_b32(raw_path)}"
+            if len(label) > 63:
+                raise ValueError(
+                    "destination path is too long for a redirect.center label"
+                )
+            parts.append(label)
     if query:
         query_str = urllib.parse.urlencode(query, doseq=True)
-        b32 = b64.b32encode(query_str.encode()).decode().rstrip("=").lower()
-        parts.append(f"opts-query-{b32}")
+        label = f"opts-query-{_b32(query_str)}"
+        if len(label) > 63:
+            raise ValueError(
+                "destination query is too long for a redirect.center label"
+            )
+        parts.append(label)
     if scheme == "https":
         parts.append("opts-https")
     if status_code in ("302", "307", "308"):
@@ -152,7 +189,10 @@ def build_redirect_cname(destination, status_code="301"):
     if port and port not in (80, 443):
         parts.append(f"opts-port-{port}")
     parts.append(REDIRECT_CENTER)
-    return pres_content("CNAME", ".".join(parts))
+    cname = ".".join(parts) + "."
+    if len(cname) > 253:
+        raise ValueError("redirect CNAME is longer than 253 characters")
+    return cname
 
 
 def normalize_subname(value, zone):
@@ -185,8 +225,38 @@ def load_configs(zone):
 
 def desired_records(configs):
     desired = {}
+
+    def add(entry):
+        key = (entry["subname"], entry["type"])
+        for name, other_type in desired:
+            if name == entry["subname"] and other_type != entry["type"]:
+                if entry["type"] == "CNAME" or other_type == "CNAME":
+                    raise RuntimeError(
+                        f"{entry['subname']}: CNAME cannot coexist with {other_type}"
+                    )
+        current = desired.get(key)
+        if current is None:
+            desired[key] = entry
+            return
+        if current["comment"] != entry["comment"]:
+            raise RuntimeError(
+                f"{entry['subname']}: conflicting owners "
+                f"({current['comment']} vs {entry['comment']})"
+            )
+        if current["ttl"] != entry["ttl"]:
+            raise RuntimeError(f"{entry['subname']}: conflicting TTLs")
+        if current["type"] == "CNAME" and current["records"] != entry["records"]:
+            raise RuntimeError(f"{entry['subname']}: multiple CNAME values")
+        for content in entry["records"]:
+            if content not in current["records"]:
+                current["records"].append(content)
+
     for label, cfg in configs:
+        if not isinstance(cfg, dict):
+            raise RuntimeError(f"{label}: configuration must be an object")
         owner = cfg.get("owner") or {}
+        if not isinstance(owner, dict):
+            raise RuntimeError(f"{label}: owner must be an object")
         tag = MANAGED_TAG + (
             f" owner=@{owner['github']}" if isinstance(owner.get("github"), str) else ""
         )
@@ -194,48 +264,46 @@ def desired_records(configs):
         redirect_to = cfg.get("redirect_to")
         if redirect_to:
             status_code = cfg.get("redirect_status", "301")
-            cname_value = build_redirect_cname(redirect_to, status_code)
-            subname = label.lower()
-            key = (subname, "CNAME")
-            entry = desired.setdefault(
-                key,
+            try:
+                cname_value = build_redirect_cname(redirect_to, status_code)
+            except (TypeError, ValueError) as e:
+                raise RuntimeError(f"{label}: {e}")
+            add(
                 {
-                    "subname": subname,
+                    "subname": label.lower(),
                     "type": "CNAME",
                     "ttl": REDIRECT_TTL,
-                    "records": [],
+                    "records": [cname_value],
                     "comment": tag[:255],
-                },
+                }
             )
-            if cname_value not in entry["records"]:
-                entry["records"].append(cname_value)
             continue
 
         names = [label]
         if cfg.get("www") is True:
             names.append(f"www.{label}")
+        raw_records = cfg.get("records") or []
+        if not isinstance(raw_records, list):
+            raise RuntimeError(f"{label}: records must be an array")
         for name in names:
             subname = name.lower()
-            for rec in cfg.get("records") or []:
+            for rec in raw_records:
+                if not isinstance(rec, dict):
+                    raise RuntimeError(f"{label}: each record must be an object")
                 rtype = rec.get("type")
                 if rtype not in ALLOWED_TYPES:
                     raise RuntimeError(f"{label}: unsupported record type {rtype!r}")
-                content = pres_content(rtype, rec.get("value"))
-                key = (subname, rtype)
-                entry = desired.setdefault(
-                    key,
+                add(
                     {
                         "subname": subname,
                         "type": rtype,
                         "ttl": rec["ttl"]
                         if isinstance(rec.get("ttl"), int)
                         else DEFAULT_TTL,
-                        "records": [],
+                        "records": [pres_content(rtype, rec.get("value"))],
                         "comment": tag[:255],
-                    },
+                    }
                 )
-                if content not in entry["records"]:
-                    entry["records"].append(content)
     for entry in desired.values():
         entry["records"].sort()
     return desired
@@ -281,11 +349,19 @@ def diff(existing, desired, zone):
         current = existing_by_key.get(key)
         if current is None:
             creates.append(rec)
-        elif (
-            sorted(current.get("records") or []) != rec["records"]
-            or int(current.get("ttl", 0)) != rec["ttl"]
+            continue
+        current_records = sorted(current.get("records") or [])
+        ttl = rec["ttl"]
+        if (
+            current_records == rec["records"]
+            and rec["type"] == "CNAME"
+            and any(REDIRECT_CENTER in value for value in rec["records"])
         ):
-            updates.append((current, rec))
+            current_ttl = int(current.get("ttl", 0))
+            if current_ttl in (REDIRECT_TTL, REDIRECT_TTL * 4):
+                ttl = current_ttl
+        if current_records != rec["records"] or int(current.get("ttl", 0)) != ttl:
+            updates.append((current, {**rec, "ttl": ttl}))
     for key, current in existing_by_key.items():
         if key not in desired:
             deletes.append(current)
@@ -505,15 +581,15 @@ def main(zone_filter=None):
             raise RuntimeError(f"zone '{wanted}' is not listed in {CONFIG_FILE}")
 
     secrets = None
-    if os.path.exists(SECRETS_FILE):
+    if dry_run:
+        print("\nDry run: showing desired state without decrypting secrets.")
+    elif os.path.exists(SECRETS_FILE):
         secrets = decrypt_secrets()
-    elif not dry_run:
+    else:
         raise RuntimeError(
             f"{SECRETS_FILE} not found. Create it from config/secrets.example.json and encrypt it "
             "with sops (see MAINTAINER.md), or run with OXYD_DRY_RUN=true to plan without tokens."
         )
-    elif zones:
-        print(f"\nNo {SECRETS_FILE}: showing desired state only (dry run).")
 
     ok = True
     for zone_cfg in zones:

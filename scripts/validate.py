@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 DOMAINS_DIR = "domains"
@@ -16,6 +17,7 @@ MAX_LABELS = 4
 MAX_DOMAINS_PER_USER = 10
 MAX_RECORDS = 10
 ALLOWED_TYPES = {"CNAME", "A", "AAAA", "TXT"}
+REDIRECT_STATUSES = {"301", "302", "307", "308"}
 TTL_MIN, TTL_MAX = 60, 86400
 TIMEOUT = 10
 MARKER = "<!-- oxyd-validator-report -->"
@@ -192,6 +194,43 @@ class UserIdentityCache:
         return self.cache[key]
 
 
+def validate_redirect(destination, status=None):
+    errors = []
+    if not isinstance(destination, str) or not destination.strip():
+        return ['"redirect_to" must be a non-empty URL']
+    destination = destination.strip()
+    if any(ch.isspace() for ch in destination):
+        errors.append('"redirect_to" must not contain whitespace')
+    try:
+        parsed = urllib.parse.urlparse(destination)
+        _ = parsed.port
+    except ValueError as e:
+        return [f'"redirect_to" has an invalid port: {e}']
+    if parsed.scheme not in ("http", "https"):
+        errors.append('"redirect_to" must use http:// or https://')
+    if parsed.fragment:
+        errors.append('"redirect_to" must not contain a fragment (#...)')
+    if parsed.username or parsed.password:
+        errors.append('"redirect_to" must not contain credentials')
+    host = parsed.hostname or ""
+    if not host:
+        errors.append('"redirect_to" must include a hostname')
+    elif len(host) > 253:
+        errors.append('"redirect_to" hostname is too long')
+    status = str(status if status is not None else "301")
+    if status not in REDIRECT_STATUSES:
+        errors.append(f'"redirect_status" must be one of {sorted(REDIRECT_STATUSES)}')
+    if errors:
+        return errors
+    try:
+        import update_dns as udn
+
+        udn.build_redirect_cname(destination, status)
+    except (RuntimeError, TypeError, ValueError) as e:
+        errors.append(f'"redirect_to" cannot be encoded: {e}')
+    return errors
+
+
 def validate_config(name_labels, raw_json, *, expected_owner=None, users=None):
     errors, warnings = [], []
     try:
@@ -201,8 +240,14 @@ def validate_config(name_labels, raw_json, *, expected_owner=None, users=None):
     if not isinstance(cfg, dict):
         return ["root must be a JSON object"], warnings
 
+    is_redirect = "redirect_to" in cfg
+    allowed_keys = (
+        ("owner", "redirect_to", "redirect_status")
+        if is_redirect
+        else ("owner", "records", "www")
+    )
     for key in cfg:
-        if key not in ("owner", "records", "www"):
+        if key not in allowed_keys:
             errors.append(f'unknown top-level key "{key}"')
 
     owner = cfg.get("owner")
@@ -258,6 +303,15 @@ def validate_config(name_labels, raw_json, *, expected_owner=None, users=None):
             errors.append(
                 f"github_id mismatch: {github}'s real ID is {value}, file says {github_id}"
             )
+
+    if is_redirect:
+        for key in ("records", "www"):
+            if key in cfg:
+                errors.append(f'"{key}" cannot be combined with "redirect_to"')
+        errors.extend(
+            validate_redirect(cfg.get("redirect_to"), cfg.get("redirect_status", "301"))
+        )
+        return errors, warnings
 
     records = cfg.get("records")
     if not isinstance(records, list) or len(records) == 0:
@@ -319,7 +373,8 @@ def validate_config(name_labels, raw_json, *, expected_owner=None, users=None):
     return errors, warnings
 
 
-def validate_name(stem):
+def validate_name(stem, zone=None):
+    zone = (zone or DEFAULT_ZONE).strip().lower()
     errors = []
     labels = stem.split(".")
     if len(labels) > MAX_LABELS:
@@ -336,6 +391,10 @@ def validate_name(stem):
             f"'{labels[-1]}' is reserved and cannot end a name; put your own namespace last instead, "
             f"e.g. {'.'.join(labels[:-1] + ['yourname'])}.{DEFAULT_ZONE}"
         )
+    if len(f"{stem}.{zone}") > 253:
+        errors.append(f"'{stem}.{zone}' is too long (max 253 characters)")
+    if len(stem) + len(".json") > 255:
+        errors.append(f"'{stem}' is too long for a config filename (max 255 bytes)")
     return errors
 
 
@@ -404,7 +463,7 @@ def validate_from_args(args):
     if action == "delete":
         if errors:
             return {"valid": False, "errors": errors, "warnings": warnings}
-        name_errs = validate_name(stem)
+        name_errs = validate_name(stem, zone)
         if name_errs:
             errors.extend(name_errs)
         return {"valid": not errors, "errors": errors, "warnings": warnings}
@@ -466,17 +525,19 @@ def validate_from_args(args):
         seen.add(key)
 
     if stem:
-        name_errs = validate_name(stem)
+        name_errs = validate_name(stem, zone)
         if name_errs:
             errors.extend(name_errs)
+
+    if www is not None and not isinstance(www, bool):
+        errors.append('"www" must be true or false')
+    elif www and stem and len(f"www.{stem}.{zone}") > 253:
+        errors.append(f"www.{stem}.{zone} is too long (max 253 characters)")
 
     if github_user and action == "register":
         count = count_owner_domains(github_user)
         if count >= MAX_DOMAINS_PER_USER:
             errors.append(f"domain limit reached ({MAX_DOMAINS_PER_USER} max)")
-
-    if not errors and www is not None and not isinstance(www, bool):
-        errors.append('"www" must be true or false')
 
     return {"valid": not errors, "errors": errors, "warnings": warnings}
 
@@ -534,16 +595,36 @@ def run_local_mode():
         print(f"No subdomain files under {DOMAINS_DIR}/<zone>/, nothing to validate.")
         return 0
     problems = []
+    configs_by_zone = {}
     for zone, stem, path in files:
         if zone not in ZONES:
             problems.append(
                 f"{path}: unknown zone '{zone}' (not listed in {CONFIG_FILE})"
             )
-        errs = validate_name(stem)
+        errs = validate_name(stem, zone)
         with open(path, encoding="utf-8") as fh:
-            cfg_errs, _ = validate_config(stem, fh.read())
+            raw = fh.read()
+        cfg_errs, _ = validate_config(stem, raw)
         errs.extend(cfg_errs)
         problems.extend(f"{path}: {e}" for e in errs)
+        try:
+            cfg = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(cfg, dict):
+            if cfg.get("www") is True and len(f"www.{stem}.{zone}") > 253:
+                problems.append(
+                    f"{path}: www.{stem}.{zone} is too long (max 253 characters)"
+                )
+            configs_by_zone.setdefault(zone, []).append((stem, cfg))
+    if not problems:
+        import update_dns as udn
+
+        for zone, configs in configs_by_zone.items():
+            try:
+                udn.desired_records(configs)
+            except RuntimeError as e:
+                problems.append(f"{zone}: {e}")
     for p in problems:
         print(f"❌ {p}")
     if problems:
@@ -560,11 +641,7 @@ def main():
     json_result = run_json_cli()
     if json_result is not None:
         sys.exit(json_result)
-    event_path = os.environ.get("GITHUB_EVENT_PATH")
-    if not event_path or not os.path.exists(event_path):
-        sys.exit(run_local_mode())
-    print("PR-based registration is retired; registrations are handled through issues.")
-    return 0
+    sys.exit(run_local_mode())
 
 
 if __name__ == "__main__":

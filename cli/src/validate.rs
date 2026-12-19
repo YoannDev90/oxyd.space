@@ -10,10 +10,9 @@ pub struct ValidationResult {
 }
 
 fn find_validate_script() -> Result<String, String> {
-    // 1. Relative to CARGO_MANIFEST_DIR (dev mode: cli/target/debug/oxyd)
+    // 1. Relative to CARGO_MANIFEST_DIR (cli/ -> repo root)
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.pop(); // cli/
-    path.pop(); // repo root
+    path.pop();
     path.push("scripts");
     path.push("validate.py");
     if path.exists() {

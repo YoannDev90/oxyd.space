@@ -103,7 +103,7 @@ pub fn load_token() -> Option<TokenData> {
             return Some(TokenData {
                 access_token: pat,
                 token_type: "bearer".into(),
-                scope: "repo".into(),
+                scope: "public_repo".into(),
             });
         }
     }
@@ -116,6 +116,12 @@ fn save_token(token: &TokenData) -> Result<(), String> {
     let path = token_path();
     let json = serde_json::to_string_pretty(token).map_err(|e| e.to_string())?;
     fs::write(&path, json).map_err(|e| format!("failed to write {}: {}", path.display(), e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("failed to secure {}: {}", path.display(), e))?;
+    }
     Ok(())
 }
 
@@ -133,7 +139,7 @@ pub async fn device_flow_login(client_id: &str) -> Result<TokenData, String> {
     // Step 1: Request device code
     let params = [
         ("client_id", client_id),
-        ("scope", "repo"),
+        ("scope", "public_repo"),
     ];
     let resp: DeviceCodeResponse = client
         .post(DEVICE_CODE_URL)

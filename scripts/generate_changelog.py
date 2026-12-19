@@ -57,7 +57,13 @@ CONVENTIONAL_RE = re.compile(
     r":\s*(?P<description>.+)$"
 )
 
-CHANGELOG_DIR = Path(__file__).resolve().parent.parent / "docs" / "changelogs"
+CHANGELOG_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "website"
+    / "src"
+    / "content"
+    / "changelogs"
+)
 
 
 def run(cmd: list[str], check: bool = False, **kwargs) -> str:

@@ -10,9 +10,8 @@ use output::{CommandOutput, DomainEntry, PropagationServer};
 const CLIENT_ID: &str = "Ov23lirLHSAfzpESgnQx";
 
 fn find_dns_json() -> Result<std::path::PathBuf, String> {
-    // Relative to CARGO_MANIFEST_DIR (dev mode)
+    // Relative to CARGO_MANIFEST_DIR (cli/ -> repo root)
     let mut path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.pop();
     path.pop();
     path.push("website");
     path.push("public");
@@ -226,7 +225,7 @@ async fn cmd_subdomain_create(
     }
 
     // Check if already exists
-    let stem = name.split('.').next().unwrap_or(name);
+    let stem = name.trim_end_matches('.');
     if github::domain_exists(&token_data.access_token, zone, stem).await? {
         return Ok(CommandOutput::ValidationFailed {
             errors: vec![format!("'{stem}' is already registered")],

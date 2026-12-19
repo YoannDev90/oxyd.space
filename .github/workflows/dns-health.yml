@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: dns-health
@@ -33,6 +34,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add website/public/assets/dns.json
           git commit -m "dns: refresh server health flags"
+          git pull --rebase origin main
           git push origin main
           gh workflow run deploy.yml
         env:

@@ -3,8 +3,8 @@ import base64
 import json
 import os
 import re
+import shlex
 import sys
-import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import update_dns as udn
@@ -29,10 +29,6 @@ REDIRECT_TYPE = "Redirect type"
 REQ_REGISTER = "Register a new subdomain"
 REQ_UPDATE = "Update my records"
 REQ_DELETE = "Delete my subdomain"
-
-REDIRECT_CENTER = "redirect.center"
-REDIRECT_TTL_INITIAL = 900
-REDIRECT_TTL_FINAL = 3600
 
 
 def parse_form(body):
@@ -80,7 +76,11 @@ def parse_extra_records(block):
         line = line.strip()
         if not line or line == "_No response_":
             continue
-        tokens = line.split()
+        try:
+            tokens = shlex.split(line, posix=True)
+        except ValueError as e:
+            errors.append(f"additional record line {lineno}: {e}")
+            continue
         if len(tokens) < 2:
             errors.append(
                 f"additional record line {lineno}: expected 'TYPE VALUE', got '{line}'"
@@ -162,38 +162,6 @@ def finish_issue(repo, number, ok, body, label, token):
     )
 
 
-def build_redirect_cname(destination, status_code="301"):
-    """Build a redirect.center CNAME value from a destination URL."""
-    import base64 as b64
-
-    parsed = urllib.parse.urlparse(destination)
-    host = parsed.hostname or ""
-    port = parsed.port
-    path = parsed.path or "/"
-    scheme = parsed.scheme or "https"
-    query = urllib.parse.parse_qs(parsed.query)
-
-    parts = [host]
-    if path and path != "/":
-        for segment in path.strip("/").split("/"):
-            if segment:
-                parts.append("opts-slash")
-                parts.append(segment)
-        parts.append("opts-slash")
-    if query:
-        query_str = urllib.parse.urlencode(query, doseq=True)
-        b32 = b64.b32encode(query_str.encode()).decode().rstrip("=").lower()
-        parts.append(f"opts-query-{b32}")
-    if scheme == "https":
-        parts.append("opts-https")
-    if status_code in ("302", "307", "308"):
-        parts.append(f"opts-statuscode-{status_code}")
-    if port and port not in (80, 443):
-        parts.append(f"opts-port-{port}")
-    parts.append(REDIRECT_CENTER)
-    return ".".join(parts) + "."
-
-
 def process_redirect_issue(issue, token, repo):
     """Handle a redirect issue: create a CNAME via redirect.center."""
     number = issue["number"]
@@ -245,20 +213,26 @@ def process_redirect_issue(issue, token, repo):
     if not terms_ok:
         errors.append("you must accept the terms to create a redirect")
 
-    if destination:
-        parsed = urllib.parse.urlparse(destination)
-        if not parsed.scheme or not parsed.hostname:
-            errors.append("destination must be a full URL (e.g. https://example.com)")
-        elif parsed.scheme not in ("http", "https"):
-            errors.append("destination must use http:// or https://")
+    errors.extend(v.validate_redirect(destination, status_code))
 
-    name_errors = v.validate_name(stem) if stem else ["subdomain is empty"]
+    name_errors = (
+        v.validate_name(stem, domain or v.DEFAULT_ZONE)
+        if stem
+        else ["subdomain is empty"]
+    )
     errors.extend(name_errors)
 
     user_status, user_data = v.api_request(f"{GITHUB_API}/users/{author}", token=token)
     ghid = user_data.get("id", 0) if user_status == 200 and user_data else 0
     if not ghid:
         errors.append("could not verify your GitHub account; try again later")
+    else:
+        holdings = v.count_owner_domains(author)
+        if holdings + 1 > v.MAX_DOMAINS_PER_USER:
+            errors.append(
+                f"@{author} already owns {holdings} subdomains "
+                f"(max {v.MAX_DOMAINS_PER_USER})"
+            )
 
     path = f"{v.DOMAINS_DIR}/{domain}/{stem}.json" if stem and domain else None
     remote = None
@@ -273,6 +247,22 @@ def process_redirect_issue(issue, token, repo):
             previous_owner = v.parse_owner(remote["content"])
             if previous_owner and previous_owner.lower() != author.lower():
                 errors.append(f"you do not own {stem}.{domain}")
+
+    if stem and domain and stem.startswith("www."):
+        parent = stem[4:]
+        parent_remote = fetch_remote_file(
+            repo, f"{v.DOMAINS_DIR}/{domain}/{parent}.json", token
+        )
+        if parent_remote:
+            try:
+                parent_cfg = json.loads(parent_remote["content"])
+            except json.JSONDecodeError:
+                parent_cfg = None
+            if isinstance(parent_cfg, dict) and parent_cfg.get("www") is True:
+                errors.append(
+                    f"{parent}.{domain} already owns {stem}.{domain}; "
+                    f"update {parent} instead"
+                )
 
     if errors:
         fail_redirect(repo, number, errors, token)
@@ -322,15 +312,19 @@ def process_redirect_issue(issue, token, repo):
         f"DNS changes will propagate within ~15 minutes. "
         f"This issue is now closed — open a new 'Subdomain redirect' issue to modify it later."
     )
-    finish_issue(repo, number, True, success_text, "redirect-created", token)
-    print(success_text.replace("**", ""))
-    print(f"\nIssue #{number} processed: redirect {fqdn} → {destination}")
-
     print("\nSyncing DNS…")
     try:
         udn.main(zone_filter=domain)
     except SystemExit as e:
         print(f"warning: DNS sync exited with code {e}", file=sys.stderr)
+        post_comment(
+            repo,
+            number,
+            "⚠️ The configuration was committed but the DNS sync failed. "
+            "A maintainer can re-run the **Update DNS** workflow.",
+            token,
+        )
+        return
     except Exception as e:
         print(f"warning: DNS sync failed: {e}", file=sys.stderr)
         post_comment(
@@ -340,6 +334,11 @@ def process_redirect_issue(issue, token, repo):
             "A maintainer can re-run the **Update DNS** workflow.",
             token,
         )
+        return
+
+    finish_issue(repo, number, True, success_text, "redirect-created", token)
+    print(success_text.replace("**", ""))
+    print(f"\nIssue #{number} processed: redirect {fqdn} → {destination}")
 
 
 def fail_redirect(repo, number, messages, token):
@@ -398,18 +397,11 @@ def main():
 
     sections = parse_form(body)
 
-    missing = [
-        line
-        for line in (
-            LABEL_REQUEST,
-            LABEL_BASE,
-            LABEL_SUBDOMAIN,
-            LABEL_RTYPE,
-            LABEL_RVALUE,
-            LABEL_TERMS,
-        )
-        if not sections.get(line)
-    ]
+    request = clean(sections.get(LABEL_REQUEST))
+    required = [LABEL_REQUEST, LABEL_BASE, LABEL_SUBDOMAIN, LABEL_TERMS]
+    if request != REQ_DELETE:
+        required += [LABEL_RTYPE, LABEL_RVALUE]
+    missing = [line for line in required if not sections.get(line)]
     if missing:
         fail(
             [
@@ -419,7 +411,6 @@ def main():
         )
         return
 
-    request = clean(sections[LABEL_REQUEST])
     domain = resolve_base_domain(sections[LABEL_BASE])
     stem = normalize_subdomain(sections[LABEL_SUBDOMAIN], domain)
     rtype = clean(sections[LABEL_RTYPE]).upper()
@@ -435,7 +426,9 @@ def main():
         fail(errors)
         return
 
-    extra_records, extra_errors = parse_extra_records(sections.get(LABEL_EXTRA))
+    extra_records, extra_errors = [], []
+    if request != REQ_DELETE:
+        extra_records, extra_errors = parse_extra_records(sections.get(LABEL_EXTRA))
     errors = list(extra_errors)
 
     if request not in (REQ_REGISTER, REQ_UPDATE, REQ_DELETE):
@@ -451,11 +444,12 @@ def main():
         errors.append("you must accept the terms to get a subdomain")
 
     records = []
-    if rtype not in v.ALLOWED_TYPES:
-        errors.append(f"record type must be one of {sorted(v.ALLOWED_TYPES)}")
-    elif rvalue:
-        records.append({"type": rtype, "value": rvalue})
-    records.extend(extra_records)
+    if request != REQ_DELETE:
+        if rtype not in v.ALLOWED_TYPES:
+            errors.append(f"record type must be one of {sorted(v.ALLOWED_TYPES)}")
+        elif rvalue:
+            records.append({"type": rtype, "value": rvalue})
+        records.extend(extra_records)
 
     seen = set()
     for rec in records:
@@ -477,8 +471,14 @@ def main():
     if want_www:
         cfg["www"] = True
 
-    name_errors = v.validate_name(stem) if stem else ["subdomain is empty"]
+    name_errors = (
+        v.validate_name(stem, domain or v.DEFAULT_ZONE)
+        if stem
+        else ["subdomain is empty"]
+    )
     errors.extend(name_errors)
+    if want_www and stem and domain and len(f"www.{stem}.{domain}") > 253:
+        errors.append(f"www.{stem}.{domain} is too long (max 253 characters)")
 
     path = f"{v.DOMAINS_DIR}/{domain}/{stem}.json" if stem and domain else None
     local_exists = path and os.path.exists(path)
@@ -502,6 +502,38 @@ def main():
         and (local_exists or fetch_remote_file(repo, path, token))
     ):
         errors.append(f"{stem}.{domain} is already taken")
+
+    if stem and domain and request != REQ_DELETE:
+        www_path = f"{v.DOMAINS_DIR}/{domain}/www.{stem}.json"
+        if want_www and (
+            os.path.exists(www_path) or fetch_remote_file(repo, www_path, token)
+        ):
+            errors.append(
+                f"www.{stem}.{domain} is already registered; "
+                "disable the www option or delete it first"
+            )
+        if stem.startswith("www."):
+            parent = stem[4:]
+            parent_path = f"{v.DOMAINS_DIR}/{domain}/{parent}.json"
+            parent_cfg = None
+            if os.path.exists(parent_path):
+                try:
+                    with open(parent_path, encoding="utf-8") as fh:
+                        parent_cfg = json.load(fh)
+                except (OSError, json.JSONDecodeError):
+                    parent_cfg = None
+            else:
+                parent_remote = fetch_remote_file(repo, parent_path, token)
+                if parent_remote:
+                    try:
+                        parent_cfg = json.loads(parent_remote["content"])
+                    except json.JSONDecodeError:
+                        parent_cfg = None
+            if isinstance(parent_cfg, dict) and parent_cfg.get("www") is True:
+                errors.append(
+                    f"{parent}.{domain} already owns {stem}.{domain}; "
+                    f"update {parent} instead"
+                )
 
     holdings = v.count_owner_domains(author)
     if request == REQ_REGISTER and holdings + 1 > v.MAX_DOMAINS_PER_USER:
@@ -593,15 +625,19 @@ def main():
         + "\nDNS changes propagate within minutes (deSEC TTLs allow fast updates). "
         "This issue is now closed — open a new 'Subdomain registration' issue to modify it later."
     )
-    finish_issue(repo, number, True, success_text, verb, token)
-    print(success_text.replace("**", ""))
-    print(f"\nIssue #{number} processed: {verb} {fqdn}")
-
     print("\nSyncing DNS…")
     try:
         udn.main(zone_filter=domain)
     except SystemExit as e:
         print(f"warning: DNS sync exited with code {e}", file=sys.stderr)
+        post_comment(
+            repo,
+            number,
+            "⚠️ The configuration was committed but the DNS sync failed. "
+            "A maintainer can re-run the **Update DNS** workflow.",
+            token,
+        )
+        return
     except Exception as e:
         print(f"warning: DNS sync failed: {e}", file=sys.stderr)
         post_comment(
@@ -611,6 +647,11 @@ def main():
             "A maintainer can re-run the **Update DNS** workflow.",
             token,
         )
+        return
+
+    finish_issue(repo, number, True, success_text, verb, token)
+    print(success_text.replace("**", ""))
+    print(f"\nIssue #{number} processed: {verb} {fqdn}")
 
 
 if __name__ == "__main__":
