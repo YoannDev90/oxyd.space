@@ -33,7 +33,8 @@ python3 scripts/process_issue.py
 ```
 oxyd.space/
 ├── website/              # Astro site
-│   ├── src/pages/        # Pages (propagation, dashboard, checker, etc.)
+│   ├── src/pages/        # Pages (claim, guides, dashboard, checker, etc.)
+│   ├── src/data/         # Provider guide content
 │   ├── public/assets/    # Static assets (dns.json, countries-110m.json)
 │   └── astro.config.mjs
 ├── scripts/              # Python scripts (bot, health checks, validation)

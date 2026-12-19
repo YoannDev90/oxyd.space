@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Web claim wizard with availability check, record preview, and a pre-filled GitHub issue
+- Provider guides for GitHub Pages, Vercel, Netlify, Cloudflare Pages, Railway, Render, Fly.io and homelabs
+- Public policy page covering terms, privacy, abuse, security and domain lifetime
+- README banner, Open Graph image, canonical/OG metadata and structured data
+- GitHub Discussions enabled for questions and community support
+
+### Changed
+- Repositioned the project around developers, homelabs and side projects
+- Replaced "free forever" claims with an honest annual-renewal and continuity policy
+- Added explicit "no star requirement" messaging
+- Linked checker and dashboard registration flows to the claim wizard
+- Allowed blank issues so the claim wizard can prefill the registration body
+
 ## [1.1.0] - 2026-08-29
 
 ### Added

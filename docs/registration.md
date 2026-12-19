@@ -2,10 +2,10 @@
 
 ## Overview
 
-oxyd.space provides free subdomains. Users register via GitHub Issues, and a bot automatically configures DNS records through deSEC.
+oxyd.space provides free subdomains. Users register through the web claim form or a GitHub Issue, and a bot automatically configures DNS records through deSEC.
 
 **How it works:**
-1. User opens a GitHub Issue using the registration template
+1. User opens the [web claim form](https://oxyd.space/claim) or a GitHub Issue using the registration template
 2. Bot validates the request and commits configuration
 3. DNS records are published to deSEC
 4. Subdomain resolves worldwide within minutes
