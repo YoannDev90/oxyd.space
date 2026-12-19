@@ -1,0 +1,379 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+  title="Claim a free subdomain"
+  description="Claim yourname.oxyd.space for free. Check availability, pick a record type, and open a pre-filled GitHub issue. No ads, no star requirements."
+>
+  <main class="container page">
+    <div class="page-head claim-head">
+      <span class="eyebrow">Claim a subdomain</span>
+      <h1>Get your own corner of the internet.</h1>
+      <p class="lede">
+        Free, open source, and built for developers, homelabs, and side projects.
+        Pick a name, point it at your host, and open a pre-filled GitHub issue.
+      </p>
+      <div class="trust-row">
+        <span class="trust-pill"><span class="dot ok"></span>No ads</span>
+        <span class="trust-pill"><span class="dot ok"></span>No star requirement</span>
+        <span class="trust-pill"><span class="dot"></span>Open source</span>
+        <span class="trust-pill"><span class="dot"></span>Live in ~5 min</span>
+      </div>
+    </div>
+
+    <div class="claim-layout">
+      <section class="claim-card" aria-labelledby="claim-form-title">
+        <h2 id="claim-form-title">Choose your name</h2>
+
+        <div class="field">
+          <label for="name">Subdomain</label>
+          <div class="input-suffix">
+            <input
+              id="name"
+              type="text"
+              placeholder="yourname"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="name-hint name-status"
+            />
+            <span>.oxyd.space</span>
+          </div>
+          <p id="name-hint" class="field-hint">
+            Lowercase letters, numbers and hyphens. Up to 4 levels:
+            <code>s1.api.yourname</code>.
+          </p>
+          <p id="name-status" class="field-status" aria-live="polite"></p>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="recordType">Record type</label>
+            <select id="recordType">
+              <option value="CNAME">CNAME — websites and hosting</option>
+              <option value="A">A — IPv4 server</option>
+              <option value="AAAA">AAAA — IPv6 server</option>
+              <option value="TXT">TXT — verification</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recordValue">Record value</label>
+            <input
+              id="recordValue"
+              type="text"
+              placeholder="yourname.github.io"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <p id="value-hint" class="field-hint">The hostname or address your name should point to.</p>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="www" type="checkbox" />
+          <span>Also create <code>www.&lt;name&gt;.oxyd.space</code></span>
+        </label>
+
+        <label class="checkbox-row">
+          <input id="terms" type="checkbox" />
+          <span>
+            I agree to the <a href="/policy#terms">terms</a> and will not use the
+            subdomain for phishing, malware, spam or illegal content.
+          </span>
+        </label>
+
+        <a
+          id="claimLink"
+          class="btn-big btn-disabled"
+          href="#"
+          aria-disabled="true"
+          rel="noopener"
+        >
+          Continue on GitHub →
+        </a>
+        <p class="field-hint claim-note">
+          You will review the pre-filled issue on GitHub before submitting it.
+          The bot verifies your GitHub identity and publishes the DNS record.
+        </p>
+        <p id="claimError" class="field-status error" role="alert"></p>
+      </section>
+
+      <aside class="claim-preview" aria-live="polite">
+        <div class="preview-top">
+          <span class="preview-label">Preview</span>
+          <span class="preview-badge">free</span>
+        </div>
+        <div class="preview-name" id="previewName">yourname.oxyd.space</div>
+        <div class="preview-record">
+          <span id="previewType">CNAME</span>
+          <span id="previewValue">yourname.github.io</span>
+        </div>
+        <div class="preview-divider"></div>
+        <ul class="preview-list">
+          <li><span class="dot ok"></span>No payment</li>
+          <li><span class="dot ok"></span>No star requirement</li>
+          <li><span class="dot ok"></span>MIT licensed and open source</li>
+          <li><span class="dot"></span>10 names per GitHub account</li>
+        </ul>
+        <p class="preview-note">
+          Need help choosing a value?
+          <a href="/guides">Browse the provider guides →</a>
+        </p>
+      </aside>
+    </div>
+
+    <section class="callout callout-wide">
+      <h2>Prefer the standard form?</h2>
+      <p>
+        You can still open the <a href="https://github.com/YoannDev90/oxyd.space/issues/new?template=register.yml&labels=registration">GitHub issue form</a> directly. It has the same fields and the same bot behind it.
+      </p>
+    </section>
+  </main>
+</Layout>
+
+<script>
+  const GITHUB_REPO = 'YoannDev90/oxyd.space';
+  const ZONE = 'oxyd.space';
+  const MAX_LABELS = 4;
+  const LABEL_RE = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+
+  const nameInput = document.getElementById('name') as HTMLInputElement;
+  const typeSelect = document.getElementById('recordType') as HTMLSelectElement;
+  const valueInput = document.getElementById('recordValue') as HTMLInputElement;
+  const wwwInput = document.getElementById('www') as HTMLInputElement;
+  const termsInput = document.getElementById('terms') as HTMLInputElement;
+  const claimLink = document.getElementById('claimLink') as HTMLAnchorElement;
+  const statusEl = document.getElementById('name-status') as HTMLElement;
+  const errorEl = document.getElementById('claimError') as HTMLElement;
+  const previewName = document.getElementById('previewName') as HTMLElement;
+  const previewType = document.getElementById('previewType') as HTMLElement;
+  const previewValue = document.getElementById('previewValue') as HTMLElement;
+  const previewBadge = document.querySelector('.preview-badge') as HTMLElement;
+  const valueHint = document.getElementById('value-hint') as HTMLElement;
+
+  let reserved = new Set<string>();
+  let taken: Set<string> | null = null;
+  let checking = false;
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('name')) nameInput.value = params.get('name') || '';
+  const requestedType = (params.get('type') || '').toUpperCase();
+  if (['CNAME', 'A', 'AAAA', 'TXT'].includes(requestedType)) typeSelect.value = requestedType;
+  if (params.get('value')) valueInput.value = params.get('value') || '';
+
+  const placeholders: Record<string, [string, string]> = {
+    CNAME: ['yourname.github.io', 'The hostname your provider gave you, without https://.'],
+    A: ['203.0.113.42', 'The public IPv4 address of your server.'],
+    AAAA: ['2001:db8::1', 'The public IPv6 address of your server.'],
+    TXT: ['google-site-verification=abc123', 'The exact TXT value from your provider.'],
+  };
+  const placeholderFor = (type: string) => placeholders[type] || placeholders.CNAME;
+
+  function cleanName(raw: string) {
+    return raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\.oxyd\.space$/, '').replace(/\.+$/, '');
+  }
+
+  function fqdn() {
+    return cleanName(nameInput.value) ? cleanName(nameInput.value) + '.' + ZONE : '';
+  }
+
+  function validName(name: string) {
+    if (!name) return false;
+    const labels = name.split('.');
+    return (
+      labels.length >= 1 &&
+      labels.length <= MAX_LABELS &&
+      labels.every((l) => LABEL_RE.test(l) && !l.startsWith('xn--')) &&
+      name.length + ZONE.length + 1 <= 253
+    );
+  }
+
+  async function loadReserved() {
+    try {
+      const r = await fetch('/config/reserved_names.txt');
+      if (!r.ok) return;
+      const text = await r.text();
+      text.split('\n').forEach((line) => {
+        const name = line.trim().toLowerCase();
+        if (name && !name.startsWith('#')) reserved.add(name);
+      });
+    } catch {}
+  }
+
+  async function loadTaken() {
+    if (taken) return taken;
+    const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/contents/domains/' + ZONE);
+    if (!r.ok) throw new Error('GitHub API unavailable');
+    const data = await r.json();
+    taken = new Set(
+      (Array.isArray(data) ? data : [])
+        .filter((f) => f.name.endsWith('.json') && !f.name.startsWith('_'))
+        .map((f) => f.name.slice(0, -5))
+    );
+    return taken;
+  }
+
+  function setStatus(text: string, kind: 'muted' | 'ok' | 'bad' = 'muted') {
+    statusEl.textContent = text;
+    statusEl.className = 'field-status ' + kind;
+  }
+
+  function setError(text: string) {
+    errorEl.textContent = text;
+  }
+
+  function setPreviewBadge(text: string, bad = false) {
+    previewBadge.textContent = text;
+    previewBadge.classList.toggle('bad', bad);
+  }
+
+  function syncPreview() {
+    const name = cleanName(nameInput.value);
+    previewName.textContent = name ? name + '.' + ZONE : 'yourname.' + ZONE;
+    previewType.textContent = typeSelect.value;
+    const [placeholder, hint] = placeholderFor(typeSelect.value);
+    previewValue.textContent = valueInput.value.trim() || placeholder;
+    valueInput.placeholder = placeholder;
+    valueHint.textContent = hint;
+  }
+
+  function buildIssueUrl() {
+    const name = cleanName(nameInput.value);
+    const type = typeSelect.value;
+    const value = valueInput.value.trim();
+    const body = [
+      '### What do you want to do?',
+      'Register a new subdomain',
+      '',
+      '### Base domain',
+      ZONE,
+      '',
+      '### Subdomain name',
+      name,
+      '',
+      '### Record type',
+      type,
+      '',
+      '### Record value',
+      value,
+      '',
+      '### Additional DNS records (optional)',
+      '_No response_',
+      '',
+      '### Enable www prefix',
+      wwwInput.checked ? '- [x] Yes, also create www.' + name : '- [ ] Yes, also create www.' + name,
+      '',
+      '### Terms',
+      '- [x] I will not use this subdomain for phishing, malware, spam or illegal content',
+      '- [x] I understand the service is provided as-is and may be discontinued',
+    ].join('\n');
+
+    const query = new URLSearchParams({
+      title: 'Subdomain registration: ' + name + '.' + ZONE,
+      body,
+      labels: 'registration',
+    });
+    return 'https://github.com/' + GITHUB_REPO + '/issues/new?' + query.toString();
+  }
+
+  function refresh() {
+    syncPreview();
+    setError('');
+    setPreviewBadge('free');
+    const name = cleanName(nameInput.value);
+    const value = valueInput.value.trim();
+    const www = wwwInput.checked;
+
+    let disabled = true;
+    claimLink.classList.add('btn-disabled');
+    claimLink.setAttribute('aria-disabled', 'true');
+    claimLink.href = '#';
+
+    if (!name) {
+      setStatus('');
+      return;
+    }
+    if (!validName(name)) {
+      setStatus('Invalid name. Use a-z, 0-9 and hyphens, up to 4 levels.', 'bad');
+      return;
+    }
+    const last = name.split('.').pop() || '';
+    if (reserved.has(last)) {
+      setPreviewBadge('reserved', true);
+      setStatus(last + ' is reserved as a last label. Put it first, e.g. ' + last + '.yourname.', 'bad');
+      return;
+    }
+    if (www && (name + '.' + ZONE).length + 4 > 253) {
+      setStatus('www.' + name + '.' + ZONE + ' would be too long.', 'bad');
+      return;
+    }
+    if (!value) {
+      setStatus('Name looks valid. Add the record value to continue.', 'muted');
+      return;
+    }
+    if (value.length > 500) {
+      setStatus('Record value is too long.', 'bad');
+      return;
+    }
+    if (/[\r\n]/.test(value)) {
+      setStatus('Record value must be a single line.', 'bad');
+      return;
+    }
+    if (!termsInput.checked) {
+      setStatus('Name and record look valid. Accept the terms to continue.', 'muted');
+      return;
+    }
+
+    if (!taken) {
+      setStatus('Checking availability…', 'muted');
+      loadTaken()
+        .then((names) => {
+          if (names.has(name)) {
+            setPreviewBadge('taken', true);
+            setStatus(name + '.' + ZONE + ' is already taken.', 'bad');
+          } else {
+            setStatus(name + '.' + ZONE + ' looks available.', 'ok');
+            enableClaim();
+          }
+        })
+        .catch(() => {
+          setStatus('Could not check availability right now. You can still open the issue; the bot will verify.', 'muted');
+          enableClaim();
+        });
+      return;
+    }
+
+    if (taken.has(name)) {
+      setPreviewBadge('taken', true);
+      setStatus(name + '.' + ZONE + ' is already taken.', 'bad');
+      return;
+    }
+
+    setStatus(name + '.' + ZONE + ' looks available.', 'ok');
+    enableClaim();
+  }
+
+  function enableClaim() {
+    claimLink.href = buildIssueUrl();
+    claimLink.classList.remove('btn-disabled');
+    claimLink.setAttribute('aria-disabled', 'false');
+  }
+
+  nameInput.addEventListener('input', refresh);
+  valueInput.addEventListener('input', refresh);
+  typeSelect.addEventListener('change', refresh);
+  wwwInput.addEventListener('change', refresh);
+  termsInput.addEventListener('change', refresh);
+
+  claimLink.addEventListener('click', (event) => {
+    if (claimLink.getAttribute('aria-disabled') === 'true') {
+      event.preventDefault();
+      setError('Finish the form first: choose a valid name, a record value, and accept the terms.');
+      return;
+    }
+    setError('');
+  });
+
+  loadReserved().finally(refresh);
+  refresh();
+</script>

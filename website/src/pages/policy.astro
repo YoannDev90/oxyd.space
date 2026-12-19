@@ -1,0 +1,121 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+  title="Policy — terms, privacy and abuse"
+  description="The rules for using oxyd.space: terms, privacy, abuse reporting, security and the domain lifetime policy."
+>
+  <main class="container page">
+    <a class="back-link" href="/">← Back to oxyd.space</a>
+    <div class="page-head">
+      <span class="eyebrow">Policy</span>
+      <h1>Clear rules, honestly stated.</h1>
+      <p class="lede">
+        oxyd.space is a small, open-source subdomain registry. These are the
+        rules that keep it usable for everyone. Last updated: 19 December 2026.
+      </p>
+      <nav class="anchor-nav" aria-label="Policy sections">
+        <a href="#terms">Terms</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#abuse">Abuse</a>
+        <a href="#lifetime">Lifetime</a>
+        <a href="#security">Security</a>
+      </nav>
+    </div>
+
+    <article class="prose policy-prose">
+      <section id="terms">
+        <h2>Terms of use</h2>
+        <p>
+          You need a GitHub account to claim a subdomain. You are responsible
+          for the records you publish and for keeping your GitHub account
+          secure.
+        </p>
+        <ul>
+          <li>One owner per subdomain. Ownership is tied to the GitHub account that opened the request.</li>
+          <li>Up to 10 subdomains per GitHub account.</li>
+          <li>Do not use oxyd.space for phishing, malware, spam, harassment, illegal content, or trademark infringement.</li>
+          <li>Do not squat names that clearly belong to another person or organisation.</li>
+          <li>We may remove a subdomain or suspend access if it breaks these rules or creates a security risk.</li>
+          <li>The service is provided as-is, without a service-level agreement or a warranty.</li>
+        </ul>
+      </section>
+
+      <section id="privacy">
+        <h2>Privacy</h2>
+        <p>
+          The registry is public by design. When you claim a name, the following
+          information is written to this repository and is visible to everyone:
+        </p>
+        <ul>
+          <li>your GitHub username and numeric GitHub user ID;</li>
+          <li>the subdomain name and DNS records you publish;</li>
+          <li>the content of the GitHub issue you open.</li>
+        </ul>
+        <p>
+          The optional dashboard uses Supabase GitHub OAuth. If you sign in, your
+          email address may be stored in Supabase so the dashboard can show your
+          account. The dashboard also stores your GitHub token in your browser's
+          local storage; signing out clears it.
+        </p>
+        <p>
+          The site does not run advertising trackers. We use GitHub, deSEC,
+          Supabase and BetterStack to operate the service. Their own privacy
+          policies apply to their infrastructure.
+        </p>
+      </section>
+
+      <section id="abuse">
+        <h2>Abuse reports</h2>
+        <p>
+          If a subdomain is used for phishing, malware, spam, harassment or
+          illegal content, report it privately using the <a href="https://github.com/YoannDev90/oxyd.space/security/advisories/new">security advisory form</a>
+          or open an issue titled <code>Abuse report: &lt;subdomain&gt;</code>.
+          Include the URL, what you observed, and any evidence.
+        </p>
+        <p>
+          Do not publish personal information in a public issue. For urgent
+          security problems, use the private advisory form.
+        </p>
+      </section>
+
+      <section id="lifetime">
+        <h2>Domain lifetime and continuity</h2>
+        <p>
+          <strong>oxyd.space is renewed annually.</strong> We do not promise
+          "forever": a free subdomain is not a top-level domain, and the project
+          depends on one domain registration and free infrastructure.
+        </p>
+        <p>What we do commit to:</p>
+        <ul>
+          <li>publishing a migration plan at least 12 months before any zone change;</li>
+          <li>keeping old names as permanent redirects if the zone ever changes;</li>
+          <li>keeping the registry and its history public so you can verify what changed.</li>
+        </ul>
+        <p>
+          If that level of continuity is not enough for a critical service, use a
+          domain you own. For a portfolio, a demo, a homelab or a side project,
+          oxyd.space is designed to be a practical free option.
+        </p>
+      </section>
+
+      <section id="security">
+        <h2>Security</h2>
+        <p>
+          Please do not open a public issue for a vulnerability. Use the <a href="https://github.com/YoannDev90/oxyd.space/security/advisories/new">private security advisory</a>.
+          The full scope and response process are in <a href="https://github.com/YoannDev90/oxyd.space/blob/main/SECURITY.md">SECURITY.md</a>.
+        </p>
+      </section>
+
+      <section id="changes">
+        <h2>Changes</h2>
+        <p>
+          We may update these rules as the service evolves. Material changes will
+          be noted in the <a href="/changelog">changelog</a> and in the repository
+          history.
+        </p>
+      </section>
+    </article>
+  </main>
+</Layout>

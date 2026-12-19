@@ -1,0 +1,94 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { guides, guideBySlug } from '../../data/guides';
+
+export function getStaticPaths() {
+  return guides.map((guide) => ({ params: { slug: guide.slug }, props: { guide } }));
+}
+
+const { guide } = Astro.props;
+const recordLine = `${guide.recordType}  ${guide.recordValue}`;
+---
+
+<Layout
+  title={`${guide.title} — free subdomain`}
+  description={`${guide.description} Step-by-step guide for oxyd.space.`}
+>
+  <main class="container page">
+    <a class="back-link" href="/guides">← All guides</a>
+
+    <div class="page-head">
+      <span class="eyebrow">{guide.provider}</span>
+      <h1>{guide.title}</h1>
+      <p class="lede">{guide.description}</p>
+    </div>
+
+    <div class="guide-layout">
+      <article class="prose">
+        <h2>What you need</h2>
+        <p>
+          A GitHub account and a project already deployed at {guide.provider}.
+          If you do not have a name yet, use the <a href="/checker">availability checker</a> first.
+        </p>
+
+        <h2>Step by step</h2>
+        <ol class="steps-list">
+          {guide.steps.map((step) => <li>{step}</li>)}
+        </ol>
+
+        <h2>Record to create</h2>
+        <div class="record-box">
+          <code id="recordLine">{recordLine}</code>
+          <button class="copy-btn" type="button" data-copy={recordLine}>Copy</button>
+        </div>
+        <p class="muted">
+          Replace <code>{guide.recordValue}</code> with the exact target your
+          provider shows. If the provider gives you a different value, use that
+          value instead.
+        </p>
+
+        <h2>Good to know</h2>
+        <ul class="notes-list">
+          {guide.notes.map((note) => <li>{note}</li>)}
+        </ul>
+
+        <h2>FAQ</h2>
+        <div class="faq-list">
+          {guide.faq.map((item) => (
+            <details class="faq-item">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </article>
+
+      <aside class="guide-aside">
+        <div class="aside-card">
+          <span class="eyebrow">Ready to claim?</span>
+          <h2>Get your name</h2>
+          <p>
+            The claim form checks availability and opens a pre-filled GitHub
+            issue. The bot validates it and publishes DNS.
+          </p>
+          <a
+            class="btn-big"
+            href={`/claim?type=${guide.recordType}&value=${encodeURIComponent(guide.recordValue)}`}
+          >
+            Claim a subdomain
+          </a>
+          <a class="aside-link" href="/checker">Check a name first →</a>
+        </div>
+
+        <div class="aside-card aside-muted">
+          <span class="eyebrow">Need a different record?</span>
+          <p>
+            A/AAAA for servers, TXT for verification. The claim form supports
+            all four record types.
+          </p>
+          <a class="aside-link" href="https://github.com/YoannDev90/oxyd.space/blob/main/docs/registration.md">Record reference →</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+</Layout>

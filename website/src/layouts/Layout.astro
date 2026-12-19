@@ -2,9 +2,28 @@
 interface Props {
   title: string;
   description?: string;
+  image?: string;
 }
 
-const { title, description = 'Free subdomains for everyone. Claim yourname.oxyd.space through a GitHub issue form.' } = Astro.props;
+const {
+  title,
+  description = 'Free subdomains for developers, homelabs, and side projects. Claim yourname.oxyd.space in minutes. No ads, no star requirements, open source.',
+  image = 'https://oxyd.space/og.png',
+} = Astro.props;
+
+const canonical = new URL(Astro.url.pathname, Astro.site || 'https://oxyd.space').toString();
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'oxyd.space',
+  url: 'https://oxyd.space/',
+  description,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: 'https://oxyd.space/checker?name={search_term_string}',
+    'query-input': 'required name=search_term_string',
+  },
+};
 ---
 
 <!DOCTYPE html>
@@ -14,10 +33,25 @@ const { title, description = 'Free subdomains for everyone. Claim yourname.oxyd.
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title} — oxyd.space</title>
   <meta name="description" content={description}>
+  <link rel="canonical" href={canonical}>
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="stylesheet" href="/styles/global.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="oxyd.space">
+  <meta property="og:title" content={title}>
+  <meta property="og:description" content={description}>
+  <meta property="og:url" content={canonical}>
+  <meta property="og:image" content={image}>
+  <meta property="og:image:alt" content="oxyd.space — free subdomains for developers, homelabs, and side projects">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content={title}>
+  <meta name="twitter:description" content={description}>
+  <meta name="twitter:image" content={image}>
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <nav>
     <div class="container nav-inner">
       <a class="logo" href="/">
@@ -25,24 +59,44 @@ const { title, description = 'Free subdomains for everyone. Claim yourname.oxyd.
         oxyd<span style="color:var(--muted)">·space</span>
       </a>
       <div class="nav-links">
+        <a href="/claim" class="nav-cta">Claim</a>
+        <a href="/guides">Guides</a>
         <a href="/tools">Tools</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/YoannDev90/oxyd.space">GitHub</a>
-        <a href="https://status.oxyd.space">Status</a>
       </div>
     </div>
   </nav>
 
-  <slot />
+  <div id="main">
+    <slot />
+  </div>
 
   <footer>
     <div class="container footer-inner">
-      <span>Open source under MIT.</span>
-      <span>
-        <a href="https://github.com/YoannDev90/oxyd.space">Repository</a> ·
+      <span>Free subdomains, honestly run. Open source under MIT.</span>
+      <span class="footer-links">
+        <a href="/guides">Guides</a>
+        <a href="/policy">Policy</a>
+        <a href="https://github.com/YoannDev90/oxyd.space/discussions">Discussions</a>
+        <a href="https://github.com/YoannDev90/oxyd.space">Repository</a>
         <a href="https://status.oxyd.space">Status</a>
       </span>
     </div>
   </footer>
+
+  <script>
+    document.querySelectorAll('[data-copy]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const text = button.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const previous = button.textContent;
+          button.textContent = 'Copied!';
+          setTimeout(() => (button.textContent = previous), 1600);
+        } catch {}
+      });
+    });
+  </script>
 </body>
 </html>

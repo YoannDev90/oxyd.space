@@ -9,23 +9,23 @@ import Layout from '../layouts/Layout.astro';
         <h1 style="font-size: clamp(32px, 5vw, 48px); font-weight: 800; letter-spacing: -.03em; margin-bottom: 12px;">My Dashboard</h1>
         <p style="color: var(--muted); font-size: 18px; margin-bottom: 28px;">Sign in with GitHub to manage your subdomains.</p>
         <button id="loginBtn" class="btn-big">Sign in with GitHub</button>
-        <p style="color: var(--muted); font-size: 12.5px; margin-top: 16px;">Requires access to public repos only. No permissions to modify your code.</p>
+        <p style="color: var(--muted); font-size: 12.5px; margin-top: 16px;">Requires a GitHub account. The dashboard requests minimal access and never modifies your code.</p>
       </div>
 
       <section style="padding: 40px 0;">
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; max-width: 900px; margin: 0 auto;">
           <div style="text-align: center; padding: 32px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;">
-            <div style="font-size: 32px; margin-bottom: 16px;">🎯</div>
+            <div style="font-family: var(--mono); font-size: 14px; color: var(--accent); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 16px;">manage</div>
             <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 8px;">Manage subdomains</h3>
             <p style="color: var(--muted); font-size: 14px;">View all your registered subdomains in one place.</p>
           </div>
           <div style="text-align: center; padding: 32px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;">
-            <div style="font-size: 32px; margin-bottom: 16px;">⚡</div>
+            <div style="font-family: var(--mono); font-size: 14px; color: var(--accent); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 16px;">claim</div>
             <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 8px;">Quick registration</h3>
             <p style="color: var(--muted); font-size: 14px;">Register new subdomains directly from the dashboard.</p>
           </div>
           <div style="text-align: center; padding: 32px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;">
-            <div style="font-size: 32px; margin-bottom: 16px;">📊</div>
+            <div style="font-family: var(--mono); font-size: 14px; color: var(--accent); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 16px;">track</div>
             <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 8px;">Track progress</h3>
             <p style="color: var(--muted); font-size: 14px;">Follow your registration requests from creation to completion.</p>
           </div>
@@ -100,6 +100,9 @@ import Layout from '../layouts/Layout.astro';
   function getToken() { return localStorage.getItem(TOKEN_KEY); }
   function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
   function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
 
   async function getUser(token) {
     const r = await fetch('https://api.github.com/user', {
@@ -128,7 +131,8 @@ import Layout from '../layouts/Layout.astro';
         const cr = await fetch(file.url, { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' } });
         if (!cr.ok) continue;
         const cd = await cr.json();
-        const config = JSON.parse(atob(cd.content));
+        let config;
+        try { config = JSON.parse(atob(cd.content)); } catch { continue; }
         if (config.owner?.github?.toLowerCase() === login.toLowerCase()) {
           results.push({ zone: zone.name, name: file.name.replace('.json', ''), config });
         }
@@ -138,12 +142,15 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function loadMyIssues(token, login) {
-    const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/issues?labels=registration&state=all&per_page=50', {
+    const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/issues?state=all&per_page=100', {
       headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
     });
     if (!r.ok) return [];
     const issues = await r.json();
-    return issues.filter(i => i.user?.login === login);
+    return issues.filter(i =>
+      i.user?.login === login && !i.pull_request &&
+      (i.title.startsWith('Subdomain registration') || i.title.startsWith('Subdomain redirect'))
+    );
   }
 
   function renderSubdomains(subs) {
@@ -151,11 +158,13 @@ import Layout from '../layouts/Layout.astro';
     if (!subs.length) { el.innerHTML = '<p style="color: var(--muted); text-align: center; padding: 32px 0;">No subdomains yet. Register your first one!</p>'; return; }
     el.innerHTML = subs.map(s => {
       const fqdn = s.name + '.' + s.zone;
-      const records = (s.config.records || []).map(r => `<span class="record-chip"><em>${r.type}</em> ${r.value}</span>`).join('');
+      const records = s.config.redirect_to
+        ? `<span class="record-chip"><em>${esc(s.config.redirect_status || '301')}</em> → ${esc(s.config.redirect_to)}</span>`
+        : (s.config.records || []).map(r => `<span class="record-chip"><em>${esc(r.type)}</em> ${esc(r.value)}</span>`).join('');
       return `<div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; margin-bottom: 12px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-          <h3 style="font-family: var(--mono); font-size: 16px; font-weight: 700;">${fqdn}</h3>
-          <span style="font-family: var(--mono); font-size: 12px; color: var(--muted);">Owner: @${s.config.owner?.github || '—'}</span>
+          <h3 style="font-family: var(--mono); font-size: 16px; font-weight: 700;">${esc(fqdn)}</h3>
+          <span style="font-family: var(--mono); font-size: 12px; color: var(--muted);">Owner: @${esc(s.config.owner?.github || '—')}</span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">${records}</div>
       </div>`;
@@ -164,15 +173,15 @@ import Layout from '../layouts/Layout.astro';
 
   function renderIssues(issues) {
     const el = document.getElementById('issueList');
-    if (!issues.length) { el.innerHTML = '<p style="color: var(--muted); text-align: center; padding: 32px 0;">No registration requests yet.</p>'; return; }
+    if (!issues.length) { el.innerHTML = '<p style="color: var(--muted); text-align: center; padding: 32px 0;">No requests yet.</p>'; return; }
     el.innerHTML = issues.slice(0, 10).map(i => {
       const badge = i.state === 'open' ? 'color: var(--ok); background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.3);' : 'color: var(--muted); background: var(--panel-2); border: 1px solid var(--line);';
       return `<div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 8px;">
         <div style="display: flex; align-items: center; justify-content: space-between;">
-          <a href="${i.html_url}" target="_blank" style="font-family: var(--mono); font-size: 14px; font-weight: 700;">#${i.number}</a>
-          <span style="font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em; ${badge}">${i.state}</span>
+          <a href="${esc(i.html_url)}" target="_blank" style="font-family: var(--mono); font-size: 14px; font-weight: 700;">#${esc(i.number)}</a>
+          <span style="font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em; ${badge}">${esc(i.state)}</span>
         </div>
-        <p style="font-size: 14px; margin: 8px 0 4px;">${i.title}</p>
+        <p style="font-size: 14px; margin: 8px 0 4px;">${esc(i.title)}</p>
         <time style="font-family: var(--mono); font-size: 12px; color: var(--muted);">${new Date(i.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</time>
       </div>`;
     }).join('');
@@ -181,7 +190,10 @@ import Layout from '../layouts/Layout.astro';
   // Notification preferences
   async function loadNotifPreferences() {
     try {
-      const { data } = await supabase.from('user_profiles').select('*').eq('github_id', (await supabase.auth.getSession()).data.session?.user?.id).single();
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.user) return;
+      const { data, error } = await supabase.from('user_profiles').select('*').eq('id', session.user.id).single();
+      if (error) throw error;
       if (data) {
         document.getElementById('notifSsl').checked = data.notify_ssl_renewal !== false;
         document.getElementById('notifDomain').checked = data.notify_domain_expiry !== false;
@@ -271,7 +283,7 @@ import Layout from '../layouts/Layout.astro';
   document.getElementById('loginBtn').addEventListener('click', async () => {
     await supabase.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo: window.location.origin + '/dashboard', scopes: 'public_repo user:email' }
+      options: { redirectTo: window.location.origin + '/dashboard', scopes: 'user:email' }
     });
   });
 
@@ -282,6 +294,10 @@ import Layout from '../layouts/Layout.astro';
   });
 
   document.getElementById('saveNotifBtn').addEventListener('click', saveNotifPreferences);
+
+  document.getElementById('registerBtn').addEventListener('click', () => {
+    window.location.href = '/claim';
+  });
 
   boot();
 </script>

@@ -1,0 +1,49 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { guides } from '../../data/guides';
+---
+
+<Layout
+  title="Guides — connect your subdomain"
+  description="Step-by-step guides for GitHub Pages, Vercel, Netlify, Cloudflare Pages, Railway, Render, Fly.io and homelab services on a free oxyd.space subdomain."
+>
+  <main class="container page">
+    <a class="back-link" href="/">← Back to oxyd.space</a>
+    <div class="page-head">
+      <span class="eyebrow">Guides</span>
+      <h1>Connect your subdomain</h1>
+      <p class="lede">
+        Pick your host, copy the record, and claim the name. Every guide uses the
+        same three-step flow: add the domain at your provider, create the DNS
+        record here, then verify.
+      </p>
+      <div class="hero-actions">
+        <a class="btn-big" href="/claim">Claim a subdomain</a>
+        <a class="btn-secondary" href="/checker">Check availability</a>
+      </div>
+    </div>
+
+    <div class="guide-grid">
+      {guides.map((guide) => (
+        <a class="guide-card" href={`/guides/${guide.slug}`}>
+          <div class="guide-card-top">
+            <span class="guide-provider">{guide.provider}</span>
+            <span class="record-chip"><em>{guide.recordType}</em></span>
+          </div>
+          <h2>{guide.title}</h2>
+          <p>{guide.description}</p>
+          <span class="guide-link">Read the guide →</span>
+        </a>
+      ))}
+    </div>
+
+    <section class="callout callout-wide">
+      <h2>Using something else?</h2>
+      <p>
+        Any host that gives you a CNAME target works. If your provider asks for
+        an A or AAAA record, claim those instead. The <a href="https://github.com/YoannDev90/oxyd.space/blob/main/docs/registration.md">registration reference</a> lists every
+        supported record type and naming rule.
+      </p>
+    </section>
+  </main>
+</Layout>

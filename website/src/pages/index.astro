@@ -1,46 +1,93 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { guides } from '../data/guides';
+
+const featuredGuides = guides.slice(0, 6);
 ---
 
-<Layout title="oxyd.space — free subdomains for everyone">
+<Layout title="Free subdomains for developers, homelabs and side projects">
   <header class="hero container">
-    <div class="badge"><span class="pulse"></span>free forever · open source · no ads</div>
+    <div class="badge"><span class="pulse"></span>free · no ads · no star requirements</div>
     <h1>Claim your corner of<br><span class="brand">oxyd.space</span></h1>
-    <p class="subtitle">Get a free subdomain for your personal site, portfolio or project. One issue form, zero dollars, live in minutes.</p>
+    <p class="subtitle">
+      Free subdomains for developers, homelabs, and side projects. Pick a name,
+      point it anywhere, and get a real address for your work.
+    </p>
+
+    <div class="hero-actions" style="justify-content:center;">
+      <a class="btn-big" href="/claim">Claim your subdomain</a>
+      <a class="btn-secondary" href="/guides">Browse the guides</a>
+    </div>
 
     <div class="stats">
       <div class="stat"><b id="statClaimed">—</b><span>subdomains claimed</span></div>
       <div class="stat"><b>$0</b><span>price / year</span></div>
       <div class="stat"><b>~5 min</b><span>to go live</span></div>
     </div>
+
+    <div class="trust-row" style="justify-content:center;">
+      <span class="trust-pill"><span class="dot ok"></span>No ads</span>
+      <span class="trust-pill"><span class="dot ok"></span>No star requirement</span>
+      <span class="trust-pill"><span class="dot"></span>Open source</span>
+      <span class="trust-pill"><span class="dot"></span>10 names per account</span>
+    </div>
   </header>
 
   <main>
+    <section id="why">
+      <div class="container">
+        <h2 class="section-title">Why oxyd.space?</h2>
+        <p class="section-sub">A small registry with clear rules and no dark patterns.</p>
+        <div class="tools-grid">
+          <div class="tool-card">
+            <div class="tool-icon">01</div>
+            <h3>No star gate</h3>
+            <p>Your subdomain does not depend on starring the repository. If the project is useful, star it because you want to — not because your DNS stops working.</p>
+          </div>
+          <div class="tool-card">
+            <div class="tool-icon">02</div>
+            <h3>Transparent registry</h3>
+            <p>Every subdomain is a JSON file in the public repository. You can read the owner, the records, and the full git history without asking anyone.</p>
+          </div>
+          <div class="tool-card">
+            <div class="tool-icon">03</div>
+            <h3>Honest lifetime</h3>
+            <p>oxyd.space is renewed annually. We publish a continuity policy instead of pretending a free subdomain is a permanent TLD. <a href="/policy#lifetime">Read it →</a></p>
+          </div>
+          <div class="tool-card">
+            <div class="tool-icon">04</div>
+            <h3>Built for real projects</h3>
+            <p>CNAME for hosting, A/AAAA for servers, TXT for verification, up to four levels, optional www mirror, and a CLI for automation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="how">
       <div class="container">
-        <h2 class="section-title">How it works</h2>
-        <p class="section-sub">Fully automated. No accounts, no waiting lists.</p>
+        <h2 class="section-title">Claim in three steps</h2>
+        <p class="section-sub">No pull request. No payment. No waiting list.</p>
         <div class="steps">
           <div class="step">
             <div class="step-num">01</div>
-            <h3>Fill in the issue form</h3>
-            <p>Open a pre-filled issue on GitHub: pick a name, a record type and its target. Takes one minute.</p>
+            <h3>Choose a name</h3>
+            <p>Use the <a href="/claim">claim form</a> or the <a href="/checker">availability checker</a>. Lowercase letters, digits and hyphens, up to four levels.</p>
           </div>
           <div class="step">
             <div class="step-num">02</div>
-            <h3>The bot takes over</h3>
-            <p>Your GitHub identity is verified (user ID), rules enforced, config committed automatically.</p>
+            <h3>Point it somewhere</h3>
+            <p>Pick a record type and target: a CNAME for GitHub Pages, Vercel or Netlify, A/AAAA for a server, TXT for verification.</p>
           </div>
           <div class="step">
             <div class="step-num">03</div>
-            <h3>Registered &amp; live</h3>
-            <p>DNS records are published right away — usually resolving worldwide within five minutes.</p>
+            <h3>Open the pre-filled issue</h3>
+            <p>The bot verifies your GitHub identity, commits the config, and publishes DNS. Most names resolve in about five minutes.</p>
           </div>
         </div>
 
         <div class="snippet">
           <div class="snippet-head">
-            <span>domains/your.name.json · generated from your issue</span>
+            <span>domains/oxyd.space/yourname.json · the whole registry is public</span>
             <button class="copy-btn" id="copyBtn">Copy</button>
           </div>
           <pre><code id="snippetCode"></code></pre>
@@ -50,70 +97,65 @@ import Layout from '../layouts/Layout.astro';
           <span class="record-chip"><em>CNAME</em> websites &amp; hosting</span>
           <span class="record-chip"><em>A / AAAA</em> servers &amp; IPv6</span>
           <span class="record-chip"><em>TXT</em> verifications</span>
+          <span class="record-chip"><em>www</em> optional mirror</span>
         </div>
       </div>
     </section>
 
-    <section id="tools">
+    <section id="guides">
       <div class="container">
-        <h2 class="section-title">Tools</h2>
-        <p class="section-sub">Utilities to help you manage and monitor your subdomains.</p>
-        <div class="tools-grid">
-          <a href="/checker" class="tool-card">
-            <div class="tool-icon">🔍</div>
-            <h3>Availability Checker</h3>
-            <p>Check if a subdomain is free before registering.</p>
-          </a>
-          <a href="/propagation" class="tool-card">
-            <div class="tool-icon">🌐</div>
-            <h3>DNS Propagation</h3>
-            <p>Check DNS propagation across 600+ global servers.</p>
-          </a>
-          <a href="/changelog" class="tool-card">
-            <div class="tool-icon">📋</div>
-            <h3>Changelog</h3>
-            <p>Track every update and improvement on oxyd.space.</p>
-          </a>
-          <a href="/dashboard" class="tool-card">
-            <div class="tool-icon">👤</div>
-            <h3>Personal Dashboard</h3>
-            <p>Manage your subdomains from one place.</p>
-          </a>
+        <h2 class="section-title">Connect your stack</h2>
+        <p class="section-sub">Copy the right record the first time.</p>
+        <div class="guide-grid">
+          {featuredGuides.map((guide) => (
+            <a class="guide-card" href={`/guides/${guide.slug}`}>
+              <div class="guide-card-top">
+                <span class="guide-provider">{guide.provider}</span>
+                <span class="record-chip"><em>{guide.recordType}</em></span>
+              </div>
+              <h2>{guide.title}</h2>
+              <p>{guide.description}</p>
+              <span class="guide-link">Read the guide →</span>
+            </a>
+          ))}
+        </div>
+        <div class="hero-actions" style="justify-content:center; margin-top:28px;">
+          <a class="btn-secondary" href="/guides">All guides →</a>
         </div>
       </div>
     </section>
 
     <section id="faq">
       <div class="container">
-        <h2 class="section-title">FAQ</h2>
+        <h2 class="section-title">Questions people actually ask</h2>
         <div class="faq-list">
           <details class="faq-item">
             <summary>Is it really free?</summary>
-            <p>Yes. The domain costs a coffee per year to maintain and the whole stack runs on free tiers (GitHub Pages + deSEC). No ads, no tracking, MIT licensed.</p>
+            <p>Yes. The domain and the infrastructure are funded by the maintainer and free tiers. There are no ads, no tracking, and no paid tier. The project is MIT licensed.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Do I have to star the repository?</summary>
+            <p>No. A star is appreciated because it helps other people find the project, but it is not required to claim or keep a subdomain.</p>
           </details>
           <details class="faq-item">
             <summary>What can I use it for?</summary>
-            <p>Personal sites, portfolios, open-source docs, homelab… anything lawful. Subdomains used for phishing, malware or abuse are removed without notice.</p>
+            <p>Personal sites, portfolios, open-source docs, demos, homelab services, and side projects. Anything lawful. Subdomains used for phishing, malware, spam or abuse are removed.</p>
           </details>
           <details class="faq-item">
-            <summary>Which DNS records are supported?</summary>
-            <p>Up to 4 levels (e.g. s1.service.yourname.oxyd.space) with CNAME, A, AAAA and TXT records, plus an optional automatic www. prefix. MX and NS delegation are not available yet.</p>
+            <summary>Which records are supported?</summary>
+            <p>CNAME, A, AAAA and TXT, with up to four levels and an optional automatic <code>www</code> prefix. MX and NS delegation are not available yet.</p>
           </details>
           <details class="faq-item">
-            <summary>How fast does it go live?</summary>
-            <p>Validation takes seconds. After merge, DNS is published automatically and usually resolves worldwide within ~5 minutes.</p>
-          </details>
-          <details class="faq-item">
-            <summary>Does it work with GitHub Pages, Vercel, Netlify…?</summary>
-            <p>Yes. Point a CNAME record at your host target. A full GitHub Pages guide is in the README.</p>
+            <summary>Does it work with GitHub Pages, Vercel and Netlify?</summary>
+            <p>Yes. Use a CNAME to the target your provider gives you. The <a href="/guides">guides</a> have the exact values for the most common hosts.</p>
           </details>
           <details class="faq-item">
             <summary>Can I update or delete my subdomain later?</summary>
-            <p>Yes — open a new issue and choose "Update my records" or "Delete my subdomain". Ownership is tied to your GitHub account.</p>
+            <p>Yes. Open a new issue and choose “Update my records” or “Delete my subdomain”. Ownership is tied to your GitHub account.</p>
           </details>
           <details class="faq-item">
             <summary>What happens when the domain expires?</summary>
-            <p>oxyd.space is registered one year at a time. A month before expiry, the project moves to a cheaper successor domain — all existing subdomains are migrated automatically and old names will permanently redirect to their new address.</p>
+            <p>oxyd.space is renewed annually. The project publishes a continuity policy with at least 12 months' notice before any zone change, and old names get permanent redirects if a migration happens. <a href="/policy#lifetime">Read the full policy →</a></p>
           </details>
         </div>
       </div>
@@ -122,16 +164,23 @@ import Layout from '../layouts/Layout.astro';
     <div class="container">
       <div class="cta-band">
         <h2>Ready to claim yours?</h2>
-        <p>It takes about five minutes and costs nothing. Forever.</p>
-        <a class="btn-big" href="https://github.com/YoannDev90/oxyd.space/issues/new?template=register.yml&request-type=Register+a+new+subdomain">Register now on GitHub</a>
-        <p class="cta-note">Heads-up: <code>oxyd.space</code> is registered for <strong>one year</strong>. One month before it expires, the project moves to a cheaper domain — every subdomain will be migrated automatically, and old names will permanently redirect to their new address.</p>
+        <p>It takes about five minutes and costs nothing.</p>
+        <a class="btn-big" href="/claim">Claim your subdomain</a>
+        <p class="cta-note">
+          Free to use, no ads, no star requirements. oxyd.space is renewed annually;
+          the <a href="/policy#lifetime">continuity policy</a> explains exactly what that means.
+        </p>
       </div>
     </div>
   </main>
 </Layout>
 
 <script>
-  const TEMPLATE = { owner:{ github:'your-github-username', github_id:12345678 }, records:[ { type:'CNAME', value:'your-github-username.github.io' } ], www:false };
+  const TEMPLATE = {
+    owner: { github: 'your-github-username', github_id: 12345678 },
+    records: [{ type: 'CNAME', value: 'your-github-username.github.io' }],
+    www: false,
+  };
 
   function highlight(json) {
     return json
@@ -147,15 +196,16 @@ import Layout from '../layouts/Layout.astro';
     navigator.clipboard.writeText(JSON.stringify(TEMPLATE, null, 2)).then(() => {
       const btn = document.getElementById('copyBtn');
       btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = 'Copy', 1600);
+      setTimeout(() => (btn.textContent = 'Copy'), 1600);
     });
   });
 
-  // Fetch claimed count
   fetch('https://api.github.com/repos/YoannDev90/oxyd.space/contents/domains/oxyd.space')
-    .then(r => r.json())
-    .then(files => {
-      const names = (Array.isArray(files) ? files : []).filter(f => f.name.endsWith('.json')).map(f => f.name.slice(0, -5));
+    .then((r) => r.json())
+    .then((files) => {
+      const names = (Array.isArray(files) ? files : [])
+        .filter((f) => f.name.endsWith('.json') && !f.name.startsWith('_'))
+        .map((f) => f.name.slice(0, -5));
       document.getElementById('statClaimed').textContent = names.length;
     })
     .catch(() => {});

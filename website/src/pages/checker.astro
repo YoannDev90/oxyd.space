@@ -65,7 +65,7 @@ import Layout from '../layouts/Layout.astro';
     const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO + '/contents/domains/' + LANDING_ZONE);
     if (!r.ok) throw new Error('api');
     const j = await r.json();
-    const names = (Array.isArray(j) ? j : []).filter(f => f.name.endsWith('.json')).map(f => f.name.slice(0, -5));
+    const names = (Array.isArray(j) ? j : []).filter(f => f.name.endsWith('.json') && !f.name.startsWith('_')).map(f => f.name.slice(0, -5));
     takenCache = { names: new Set(names), ts: Date.now() };
     return takenCache.names;
   }
@@ -95,7 +95,7 @@ import Layout from '../layouts/Layout.astro';
       if (names.has(raw)) {
         resultEl.innerHTML = '<span style="color: var(--bad)">' + raw + '.oxyd.space is already taken.</span>';
       } else {
-        resultEl.innerHTML = '<span style="color: var(--ok)">' + raw + '.oxyd.space is available!</span> <a href="https://github.com/YoannDev90/oxyd.space/issues/new?template=register.yml&subdomain=' + encodeURIComponent(raw) + '" style="margin-left: 8px;">Register →</a>';
+        resultEl.innerHTML = '<span style="color: var(--ok)">' + raw + '.oxyd.space is available!</span> <a href="/claim?name=' + encodeURIComponent(raw) + '" style="margin-left: 8px;">Claim it →</a>';
       }
     } catch(e) {
       resultEl.innerHTML = '<span style="color: var(--bad)">Could not check right now. Try again later.</span>';
@@ -104,5 +104,12 @@ import Layout from '../layouts/Layout.astro';
 
   document.getElementById('go').addEventListener('click', check);
   document.getElementById('domainInput').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
-  document.getElementById('domainInput').focus();
+
+  const initialName = new URLSearchParams(window.location.search).get('name');
+  if (initialName) {
+    document.getElementById('domainInput').value = initialName;
+    check();
+  } else {
+    document.getElementById('domainInput').focus();
+  }
 </script>
