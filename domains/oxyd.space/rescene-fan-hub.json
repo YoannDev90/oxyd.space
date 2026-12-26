@@ -1,0 +1,12 @@
+{
+  "owner": {
+    "github": "xodls081223-source",
+    "github_id": 373372757
+  },
+  "records": [
+    {
+      "type": "CNAME",
+      "value": "xodls081223-source.github.io"
+    }
+  ]
+}
