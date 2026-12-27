@@ -1,0 +1,60 @@
+# oxyd.space
+
+> Free subdomains for developers, homelabs, and side projects. Claim
+> `yourname.oxyd.space` through the web claim form or a GitHub issue. No ads,
+> no star requirement, open source under MIT.
+
+oxyd.space is a community subdomain registry, similar to is-a.dev. A GitHub
+account is required. An automation bot verifies the requester's numeric GitHub
+user ID, applies naming rules, commits the configuration to the public
+repository, and publishes DNS records on deSEC.io (free DNS hosting with
+DNSSEC). The stack runs on GitHub Pages, GitHub Actions and deSEC.
+
+## Claim a subdomain
+
+- [Web claim form](https://oxyd.space/claim): choose a name and record, then
+  review a pre-filled GitHub issue.
+- [Standard issue form](https://github.com/YoannDev90/oxyd.space/issues/new?template=register.yml&labels=registration):
+  native GitHub issue form.
+- [Provider guides](https://oxyd.space/guides): GitHub Pages, Vercel, Netlify,
+  Cloudflare Pages, Railway, Render, Fly.io and homelab.
+- [Availability checker](https://oxyd.space/checker): check a name before
+  claiming.
+- [CLI](https://github.com/YoannDev90/oxyd.space/tree/main/cli): Rust CLI for
+  scripted registration and DNS checks.
+
+## Supported records
+
+- CNAME for websites and hosting.
+- A / AAAA for servers.
+- TXT for verification.
+- Optional automatic `www.` mirror.
+- Up to 4 levels: `s1.service.yourname.oxyd.space`.
+- TTL 60–86400 seconds (default 3600).
+- MX records and NS delegation are not available.
+
+## Rules
+
+- Lowercase letters, digits and hyphens; 1–63 characters per label.
+- Reserved names ([list](https://github.com/YoannDev90/oxyd.space/blob/main/config/reserved_names.txt))
+  cannot be the last label.
+- Maximum 10 subdomains per GitHub account.
+- Ownership is tied to the GitHub account that opened the request.
+- Updates and deletes require the current owner.
+
+## Domain lifetime
+
+The flagship domain is renewed annually. The project does not promise
+"forever". It commits to publishing a migration plan at least 12 months before
+any zone change and to keeping old names as permanent redirects if the zone
+changes. See the [policy](https://oxyd.space/policy#lifetime).
+
+## Links
+
+- [Landing page](https://oxyd.space/)
+- [Guides](https://oxyd.space/guides)
+- [Policy](https://oxyd.space/policy)
+- [Repository](https://github.com/YoannDev90/oxyd.space)
+- [Registration reference](https://github.com/YoannDev90/oxyd.space/blob/main/docs/registration.md)
+- [Maintainer guide](https://github.com/YoannDev90/oxyd.space/blob/main/MAINTAINER.md)
+- [Security policy](https://github.com/YoannDev90/oxyd.space/blob/main/SECURITY.md)
